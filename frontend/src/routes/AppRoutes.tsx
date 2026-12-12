@@ -20,15 +20,7 @@ export function AppRoutes() {
     <MainLayout>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route
-          path="/events"
-          element={
-            <PlaceholderPage
-              title="Events"
-              description="Browse and search upcoming events."
-            />
-          }
-        />
+        <Route path="/events" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route

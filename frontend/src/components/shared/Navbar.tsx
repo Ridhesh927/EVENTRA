@@ -29,9 +29,24 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
             <div className="flex items-center gap-3">
               <Link
                 to="/settings"
-                className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                aria-label="User settings"
+                title={user.displayName ?? user.email ?? 'User settings'}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
-                {user.displayName ?? user.email}
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-4 w-4"
+                  aria-hidden="true"
+                >
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
               </Link>
               <button
                 type="button"

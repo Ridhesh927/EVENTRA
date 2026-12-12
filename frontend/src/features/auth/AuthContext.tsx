@@ -1,11 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type User,
 } from 'firebase/auth';
@@ -18,6 +22,8 @@ interface AuthContextValue {
   register: (fullName: string, email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  sendVerificationEmail: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -55,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const firebaseAuth = requireAuth();
     const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password);
     await updateProfile(credential.user, { displayName: fullName });
+    await sendEmailVerification(credential.user);
     setUser({ ...credential.user, displayName: fullName });
   };
 
@@ -68,6 +75,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await sendPasswordResetEmail(firebaseAuth, email);
   };
 
+  const sendVerificationEmail = async () => {
+    const firebaseAuth = requireAuth();
+    if (!firebaseAuth.currentUser) {
+      throw new Error('No authenticated user.');
+    }
+    await sendEmailVerification(firebaseAuth.currentUser);
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    const firebaseAuth = requireAuth();
+    const currentUser = firebaseAuth.currentUser;
+    if (!currentUser || !currentUser.email) {
+      throw new Error('No authenticated user with email.');
+    }
+    const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+    await reauthenticateWithCredential(currentUser, credential);
+    await updatePassword(currentUser, newPassword);
+  };
+
   const logout = async () => {
     const firebaseAuth = requireAuth();
     await signOut(firebaseAuth);
@@ -75,7 +101,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, loginWithGoogle, resetPassword, logout }}
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        loginWithGoogle,
+        resetPassword,
+        sendVerificationEmail,
+        changePassword,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

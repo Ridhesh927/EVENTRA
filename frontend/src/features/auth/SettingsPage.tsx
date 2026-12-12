@@ -5,10 +5,13 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
+import { apiRequest } from '../../lib/api-client';
+import { isValidOtp, isValidPhone, validatePasswordStrength } from '../../lib/validation';
 import { useAuth } from './AuthContext';
 
 export function SettingsPage() {
-  const { user, sendVerificationEmail, changePassword, logout } = useAuth();
+  const { user, hasPasswordProvider, sendVerificationEmail, addPassword, changePassword, logout } =
+    useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('');
@@ -58,32 +61,50 @@ export function SettingsPage() {
     }
   };
 
-  const handleSendPhoneOtp = () => {
+  const handleSendPhoneOtp = async () => {
     setError(null);
     setStatus(null);
-    if (!/^\d{7,12}$/.test(phone.trim())) {
-      setError('Enter a valid phone number (digits only).');
+    if (!isValidPhone(countryCode, phone)) {
+      setError(
+        countryCode === '+91'
+          ? 'Enter a valid 10-digit Indian phone number.'
+          : 'Enter a valid phone number (7-12 digits).'
+      );
       return;
     }
     const fullPhone = `${countryCode}${phone.trim()}`;
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(otp);
-    // Temporary dev OTP in console until Fast2SMS backend endpoint is connected
-    console.info(`[EVENTRA Dev OTP for ${fullPhone}]: ${otp}`);
-    setStatus(`OTP generated for ${fullPhone} in terminal/console.`);
+    try {
+      await apiRequest('/auth/send-phone-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone: fullPhone }),
+      });
+      setGeneratedOtp('SENT');
+      setStatus(`OTP sent for ${fullPhone}. Check your backend terminal.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send OTP.');
+    }
   };
 
-  const handleVerifyPhoneOtp = () => {
+  const handleVerifyPhoneOtp = async () => {
     setError(null);
     setStatus(null);
-    if (!generatedOtp || otpInput.trim() !== generatedOtp) {
-      setError('Invalid OTP. Please check the console/terminal and try again.');
+    if (!isValidOtp(otpInput)) {
+      setError('OTP must be a 6-digit number.');
       return;
     }
-    setPhoneVerified(true);
-    setGeneratedOtp(null);
-    setOtpInput('');
-    setStatus('Phone number verified.');
+    const fullPhone = `${countryCode}${phone.trim()}`;
+    try {
+      await apiRequest('/auth/verify-phone-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone: fullPhone, otp: otpInput.trim() }),
+      });
+      setPhoneVerified(true);
+      setGeneratedOtp(null);
+      setOtpInput('');
+      setStatus('Phone number verified.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid or expired OTP.');
+    }
   };
 
   const handleChangePassword = async (e: FormEvent) => {
@@ -91,12 +112,17 @@ export function SettingsPage() {
     setError(null);
     setStatus(null);
 
-    if (!currentPassword) {
+    if (hasPasswordProvider && !currentPassword) {
       setError('Please enter your current password.');
       return;
     }
-    if (newPassword.length < 6) {
-      setError('New password must be at least 6 characters.');
+    const strengthError = validatePasswordStrength(newPassword);
+    if (strengthError) {
+      setError(strengthError);
+      return;
+    }
+    if (hasPasswordProvider && newPassword === currentPassword) {
+      setError('New password must be different from your current password.');
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -106,13 +132,17 @@ export function SettingsPage() {
 
     setIsChangingPassword(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      if (hasPasswordProvider) {
+        await changePassword(currentPassword, newPassword);
+      } else {
+        await addPassword(newPassword);
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
-      setStatus('Password changed successfully.');
+      setStatus(hasPasswordProvider ? 'Password changed successfully.' : 'Password added successfully.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to change password.');
+      setError(err instanceof Error ? err.message : 'Failed to update password.');
     } finally {
       setIsChangingPassword(false);
     }
@@ -234,17 +264,21 @@ export function SettingsPage() {
         </div>
       </Card>
 
-      {/* Change Password */}
+      {/* Add / Change Password */}
       <Card className="space-y-4">
-        <h2 className="text-lg font-semibold">Change Password</h2>
+        <h2 className="text-lg font-semibold">
+          {hasPasswordProvider ? 'Change Password' : 'Add Password'}
+        </h2>
         <form onSubmit={handleChangePassword} className="space-y-4">
-          <Input
-            label="Current Password"
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            required
-          />
+          {hasPasswordProvider && (
+            <Input
+              label="Current Password"
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+            />
+          )}
           <Input
             label="New Password"
             type="password"
@@ -261,7 +295,7 @@ export function SettingsPage() {
           />
           <div className="flex items-center justify-between pt-2">
             <Button type="submit" isLoading={isChangingPassword}>
-              Update Password
+              {hasPasswordProvider ? 'Update Password' : 'Add Password'}
             </Button>
             <Button type="button" variant="danger" onClick={() => void logout()}>
               Sign out

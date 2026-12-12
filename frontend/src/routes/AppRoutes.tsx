@@ -1,9 +1,11 @@
 import { Route, Routes } from 'react-router-dom';
+import { ManageEventsPage } from '../features/admin/ManageEventsPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { SettingsPage } from '../features/auth/SettingsPage';
 import { HomePage } from '../features/events/HomePage';
 import { MainLayout } from '../layouts/MainLayout';
+import { AdminRoute } from './AdminRoute';
 import { ProtectedRoute } from './ProtectedRoute';
 
 function PlaceholderPage({ title, description }: { title: string; description: string }) {
@@ -45,9 +47,9 @@ export function AppRoutes() {
         <Route
           path="/admin/events"
           element={
-            <ProtectedRoute>
-              <PlaceholderPage title="Manage Events" description="Admin event management." />
-            </ProtectedRoute>
+            <AdminRoute>
+              <ManageEventsPage />
+            </AdminRoute>
           }
         />
         <Route

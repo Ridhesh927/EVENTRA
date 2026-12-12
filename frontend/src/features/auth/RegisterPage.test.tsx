@@ -25,7 +25,7 @@ describe('RegisterPage', () => {
 
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'john@example.com' } });
-    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'secret123' } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'Secret123' } });
     fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: 'different' } });
     fireEvent.click(screen.getByRole('button', { name: /create an account/i }));
 

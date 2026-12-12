@@ -11,3 +11,5 @@ authRouter.post('/register', validateBody(registerSchema), authController.regist
 authRouter.post('/login', validateBody(loginSchema), authController.login);
 authRouter.get('/me', requireAuth, authController.me);
 authRouter.get('/admin-check', requireAuth, requireAdmin, authController.adminCheck);
+authRouter.post('/send-phone-otp', authController.sendPhoneOtp);
+authRouter.post('/verify-phone-otp', authController.verifyPhoneOtp);

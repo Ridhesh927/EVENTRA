@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
+import { isValidEmail, validatePasswordStrength } from '../../lib/validation';
 import { useAuth } from './AuthContext';
 
 export function RegisterPage() {
@@ -26,12 +27,13 @@ export function RegisterPage() {
       setError('Full name must be at least 2 characters.');
       return;
     }
-    if (!email.trim() || !email.includes('@')) {
+    if (!isValidEmail(email)) {
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    const strengthError = validatePasswordStrength(password);
+    if (strengthError) {
+      setError(strengthError);
       return;
     }
     if (password !== confirmPassword) {

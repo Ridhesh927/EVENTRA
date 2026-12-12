@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
+import { isValidEmail } from '../../lib/validation';
 import { useAuth } from './AuthContext';
 
 export function LoginPage() {
@@ -24,7 +25,7 @@ export function LoginPage() {
     setError(null);
     setInfo(null);
 
-    if (!email.trim() || !email.includes('@')) {
+    if (!isValidEmail(email)) {
       setError('Please enter a valid email address.');
       return;
     }

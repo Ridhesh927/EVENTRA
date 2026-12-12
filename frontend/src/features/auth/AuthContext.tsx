@@ -18,11 +18,13 @@ import { auth, googleProvider } from '../../lib/firebase';
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
+  hasPasswordProvider: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   sendVerificationEmail: () => Promise<void>;
+  addPassword: (newPassword: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -83,6 +85,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await sendEmailVerification(firebaseAuth.currentUser);
   };
 
+  const addPassword = async (newPassword: string) => {
+    const firebaseAuth = requireAuth();
+    const currentUser = firebaseAuth.currentUser;
+    if (!currentUser) {
+      throw new Error('No authenticated user.');
+    }
+    await updatePassword(currentUser, newPassword);
+  };
+
   const changePassword = async (currentPassword: string, newPassword: string) => {
     const firebaseAuth = requireAuth();
     const currentUser = firebaseAuth.currentUser;
@@ -99,16 +110,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signOut(firebaseAuth);
   };
 
+  const hasPasswordProvider = Boolean(
+    user?.providerData?.some((p) => p.providerId === 'password')
+  );
+
   return (
     <AuthContext.Provider
       value={{
         user,
         loading,
+        hasPasswordProvider,
         login,
         register,
         loginWithGoogle,
         resetPassword,
         sendVerificationEmail,
+        addPassword,
         changePassword,
         logout,
       }}

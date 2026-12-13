@@ -49,6 +49,34 @@ Full-stack Event Ticket Booking System built with Node.js, TypeScript, Express, 
 - `npm test` — Run Jest (backend) and Vitest (frontend) test suites
 - `k6 run tests/performance/k6-booking.js` — Run k6 load & stress test (report in `tests/report/K6_LOAD_STRESS_REPORT.md`)
 
+Screen Shot: 
+
+Home Page: 
+<img width="1349" height="639" alt="image" src="https://github.com/user-attachments/assets/e899e315-dcac-4291-93a1-d70e2ad104b7" />
+<img width="1348" height="636" alt="image" src="https://github.com/user-attachments/assets/ba839a2e-7165-4929-875c-b5bdc7469185" />
+
+Login / Sign Up:
+
+<img width="450" height="573" alt="image" src="https://github.com/user-attachments/assets/728aecea-9551-4dd1-ae72-29dfabaf6b5c" />
+
+<img width="491" height="509" alt="image" src="https://github.com/user-attachments/assets/459884b8-2df7-44e1-921a-2eb6da131265" />
+
+Admin Login Manage Event 
+
+Create Event :
+
+<img width="484" height="459" alt="image" src="https://github.com/user-attachments/assets/4325aae1-174d-4af8-9ba6-083ca2930b47" />
+
+Manage a Edit: 
+
+<img width="471" height="407" alt="image" src="https://github.com/user-attachments/assets/233522bd-a768-49fc-8bc5-0a9d0fe4df13" />
+
+Users My Booking:
+
+<img width="1366" height="574" alt="image" src="https://github.com/user-attachments/assets/a2a13830-a52b-4c79-b2f6-463959f2ed7d" />
+
+
+ 
 # My AI Usage
 
 - **Tools Used**: Antigravity (Gemini 4 Hydrogen).

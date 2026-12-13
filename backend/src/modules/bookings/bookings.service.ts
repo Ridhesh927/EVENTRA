@@ -11,6 +11,12 @@ export const bookingsService = {
   async createPaymentOrder(userId: string, eventId: string, quantity: number, useWallet = false) {
     const event = await prisma.event.findUnique({ where: { id: eventId } });
     if (!event) throw new ApiError(404, 'Event not found');
+    if (event.eventDate <= new Date()) {
+      throw new ApiError(400, 'Cannot book tickets for a past or started event');
+    }
+    if (event.availableSeats < quantity) {
+      throw new ApiError(400, `Only ${event.availableSeats} seat(s) available`);
+    }
     const totalPaise = event.pricePaise * quantity;
     let walletDeducted = 0;
     if (useWallet) {

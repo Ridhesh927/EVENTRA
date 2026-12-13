@@ -99,6 +99,14 @@ export function HomePage() {
   const handleConfirmBooking = async () => {
     if (!bookingEvent || !token || isBooking) return;
     setBookingError(null);
+    if (ticketCount < 1 || !Number.isInteger(ticketCount)) {
+      setBookingError('Ticket quantity must be at least 1.');
+      return;
+    }
+    if (ticketCount > bookingEvent.availableSeats) {
+      setBookingError(`Only ${bookingEvent.availableSeats} seat(s) available.`);
+      return;
+    }
     setIsBooking(true);
 
     const totalPaise = bookingEvent.pricePaise * ticketCount;

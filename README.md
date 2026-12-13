@@ -38,6 +38,7 @@ Full-stack Event Ticket Booking System built with Node.js, TypeScript, Express, 
 - `npm run build` — Build backend and frontend
 - `npm run typecheck` — Run TypeScript typechecking across workspaces
 - `npm test` — Run tests across workspaces
+ `npm run seed` --workspace=backend
 
 # My AI Usage
 

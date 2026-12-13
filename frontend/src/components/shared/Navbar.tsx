@@ -14,8 +14,13 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-        <Link to="/" className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-          EVENTRA
+        <Link to="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-[var(--text-primary)]">
+          <img
+            src="https://drive.google.com/thumbnail?id=1slwfaxd_g0GXlSOqeUP0vhhr0fuMmfgw&sz=w256"
+            alt="EVENTRA logo"
+            className="h-8 w-8 rounded-lg object-cover"
+          />
+          <span>EVENTRA</span>
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">

@@ -8,6 +8,12 @@ import { createBookingSchema } from './bookings.schema.js';
 export const bookingsRouter = Router();
 
 bookingsRouter.post(
+  '/events/:id/payment-order',
+  requireAuth,
+  validateBody(createBookingSchema),
+  bookingsController.createPaymentOrder
+);
+bookingsRouter.post(
   '/events/:id/book',
   requireAuth,
   bookingRateLimiter,

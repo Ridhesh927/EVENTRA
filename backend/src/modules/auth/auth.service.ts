@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 import { verifyFirebaseIdToken } from '../../config/firebase-admin.js';
 import { prisma } from '../../config/prisma.js';
+import { createRazorpayOrder, verifyRazorpaySignature } from '../../lib/razorpay.js';
 import { ApiError } from '../../utils/api-error.js';
 import { authRepository } from './auth.repository.js';
 import type { LoginInput, RegisterInput } from './auth.schema.js';
@@ -118,17 +119,32 @@ export const authService = {
     return { user: toPublicUser(user) };
   },
 
-  async topUpWallet(userId: string, amountPaise: number) {
+  async createWalletOrder(userId: string, amountPaise: number) {
     if (!Number.isInteger(amountPaise) || amountPaise < 100) {
       throw new ApiError(400, 'Minimum wallet top-up is ₹1 (100 paise)');
     }
+    return createRazorpayOrder(amountPaise, `wallet_${userId.slice(0, 8)}_${Date.now()}`);
+  },
+
+  async topUpWallet(
+    userId: string,
+    params: { amountPaise: number; orderId: string; paymentId: string; signature: string }
+  ) {
+    if (!Number.isInteger(params.amountPaise) || params.amountPaise < 100) {
+      throw new ApiError(400, 'Minimum wallet top-up is ₹1 (100 paise)');
+    }
+    verifyRazorpaySignature({
+      orderId: params.orderId,
+      paymentId: params.paymentId,
+      signature: params.signature,
+    });
     const existing = await authRepository.findById(userId);
     if (!existing) {
       throw new ApiError(401, 'User not found');
     }
     const updated = await prisma.user.update({
       where: { id: userId },
-      data: { walletBalancePaise: { increment: amountPaise } },
+      data: { walletBalancePaise: { increment: params.amountPaise } },
     });
     return { user: toPublicUser(updated) };
   },

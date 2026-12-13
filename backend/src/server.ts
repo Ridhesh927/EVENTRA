@@ -1,5 +1,5 @@
-import { seedDatabase } from './config/seed.js';
 import { app } from './app.js';
+import { seedDatabase } from './config/seed.js';
 
 const port = Number(process.env.PORT ?? 4000);
 

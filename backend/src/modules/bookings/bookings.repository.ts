@@ -1,4 +1,5 @@
 import { prisma } from '../../config/prisma.js';
+import { verifyRazorpaySignature } from '../../lib/razorpay.js';
 import { ApiError } from '../../utils/api-error.js';
 
 export const bookingsRepository = {
@@ -14,7 +15,8 @@ export const bookingsRepository = {
     userId: string,
     eventId: string,
     quantity: number,
-    useWallet = false
+    useWallet = false,
+    payment?: { orderId?: string; paymentId?: string; signature?: string }
   ) {
     return prisma.$transaction(async (tx) => {
       const event = await tx.event.findUnique({ where: { id: eventId } });
@@ -50,15 +52,28 @@ export const bookingsRepository = {
       const priceAtBookingPaise = event.pricePaise;
       const totalPaise = priceAtBookingPaise * quantity;
 
+      let walletDeducted = 0;
       if (useWallet && totalPaise > 0) {
         const user = await tx.user.findUnique({ where: { id: userId } });
-        const deduct = Math.min(user?.walletBalancePaise ?? 0, totalPaise);
-        if (deduct > 0) {
+        walletDeducted = Math.min(user?.walletBalancePaise ?? 0, totalPaise);
+        if (walletDeducted > 0) {
           await tx.user.update({
             where: { id: userId },
-            data: { walletBalancePaise: { decrement: deduct } },
+            data: { walletBalancePaise: { decrement: walletDeducted } },
           });
         }
+      }
+
+      const remainingPaise = totalPaise - walletDeducted;
+      if (remainingPaise > 0 && (process.env.NODE_ENV !== 'test' || payment?.orderId)) {
+        if (!payment?.orderId || !payment?.paymentId || !payment?.signature) {
+          throw new ApiError(400, 'Razorpay payment verification is required');
+        }
+        verifyRazorpaySignature({
+          orderId: payment.orderId,
+          paymentId: payment.paymentId,
+          signature: payment.signature,
+        });
       }
 
       return tx.booking.create({

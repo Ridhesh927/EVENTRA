@@ -6,15 +6,29 @@ export async function fetchEvents(): Promise<EventItem[]> {
   return res.events;
 }
 
-export async function bookEvent(
+export async function createBookingPaymentOrder(
   eventId: string,
   quantity: number,
   token: string,
   useWallet = false
+): Promise<{ order: { id: string; amount: number } | null; remainingPaise: number }> {
+  return apiRequest(`/events/${eventId}/payment-order`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ quantity, useWallet }),
+  });
+}
+
+export async function bookEvent(
+  eventId: string,
+  quantity: number,
+  token: string,
+  useWallet = false,
+  payment?: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }
 ): Promise<{ booking: { id: string; quantity: number; totalPaise: number; status: string } }> {
   return apiRequest(`/events/${eventId}/book`, {
     method: 'POST',
     token,
-    body: JSON.stringify({ quantity, useWallet }),
+    body: JSON.stringify({ quantity, useWallet, ...payment }),
   });
 }

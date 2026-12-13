@@ -9,7 +9,7 @@ export async function seedDatabase(): Promise<void> {
     const passwordHash = await bcrypt.hash(adminPassword, 10);
     await prisma.user.upsert({
       where: { email: adminEmail },
-      update: { role: 'ADMIN', passwordHash },
+      update: { role: 'ADMIN' },
       create: {
         name: 'Eventra Admin',
         email: adminEmail,

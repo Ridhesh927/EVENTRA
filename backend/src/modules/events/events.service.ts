@@ -15,13 +15,27 @@ function validateEventDateWindow(date: Date): void {
   }
 }
 
+function getEventStatus(eventDate: Date): 'UPCOMING' | 'STARTED' | 'COMPLETED' {
+  const now = Date.now();
+  const start = eventDate.getTime();
+  if (start > now) return 'UPCOMING';
+  if (now - start < 3 * 60 * 60 * 1000) return 'STARTED';
+  return 'COMPLETED';
+}
+
+function withStatus<T extends { eventDate: Date }>(event: T) {
+  return { ...event, status: getEventStatus(event.eventDate) };
+}
+
 export const eventsService = {
-  list() {
-    return eventsRepository.findAll();
+  async list() {
+    const events = await eventsRepository.findAll();
+    return events.map(withStatus);
   },
 
-  search(filters: EventSearchFilters) {
-    return eventsRepository.search(filters);
+  async search(filters: EventSearchFilters) {
+    const events = await eventsRepository.search(filters);
+    return events.map(withStatus);
   },
 
   async create(input: CreateEventInput) {

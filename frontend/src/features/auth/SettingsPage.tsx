@@ -10,7 +10,7 @@ import { isValidOtp, isValidPhone, validatePasswordStrength } from '../../lib/va
 import { useAuth } from './AuthContext';
 
 export function SettingsPage() {
-  const { user, updateName, setPassword, topUpWallet, logout } = useAuth();
+  const { user, token, updateName, setPassword, resetPassword, topUpWallet, logout } = useAuth();
   const [displayName, setDisplayName] = useState(user?.name ?? '');
   const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('');
@@ -107,14 +107,28 @@ export function SettingsPage() {
     }
     setIsRefilling(true);
     try {
+      const { order } = await apiRequest<{ order: { id: string; amount: number } }>(
+        '/auth/wallet/order',
+        {
+          method: 'POST',
+          token,
+          body: JSON.stringify({ amountPaise }),
+        }
+      );
       await openRazorpayCheckout({
-        amount: amountPaise,
+        amount: order.amount,
+        order_id: order.id,
         name: 'EVENTRA Wallet',
         description: `Add ₹${amountInr} to EVENTRA Wallet`,
         prefill: { name: user?.name ?? undefined, email: user?.email ?? undefined },
-        handler: async () => {
+        handler: async (paymentRes) => {
           try {
-            await topUpWallet(amountPaise);
+            await topUpWallet({
+              amountPaise,
+              orderId: paymentRes.razorpay_order_id,
+              paymentId: paymentRes.razorpay_payment_id,
+              signature: paymentRes.razorpay_signature,
+            });
             setStatus(`Added ₹${amountInr} to your wallet.`);
           } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to credit wallet.');
@@ -324,13 +338,36 @@ export function SettingsPage() {
         </h2>
         <form onSubmit={handlePasswordSubmit} className="space-y-4">
           {hasPassword && (
-            <Input
-              label="Current Password"
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              required
-            />
+            <div className="space-y-1.5">
+              <Input
+                label="Current Password"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!user?.email) return;
+                    setError(null);
+                    setStatus(null);
+                    try {
+                      await resetPassword(user.email);
+                      setStatus(`Password reset email sent to ${user.email}.`);
+                    } catch (err) {
+                      setError(
+                        err instanceof Error ? err.message : 'Could not send reset email.'
+                      );
+                    }
+                  }}
+                  className="text-xs font-medium text-[var(--accent)] hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            </div>
           )}
           <Input
             label="New Password"

@@ -20,7 +20,12 @@ interface AuthContextValue {
   updateName: (name: string) => Promise<void>;
   setPassword: (newPassword: string, currentPassword?: string) => Promise<void>;
   refreshUser: () => Promise<void>;
-  topUpWallet: (amountPaise: number) => Promise<void>;
+  topUpWallet: (params: {
+    amountPaise: number;
+    orderId: string;
+    paymentId: string;
+    signature: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -96,8 +101,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persistSession(res);
   };
 
-  const resetPassword = async (_email: string) => {
-    throw new Error('Password reset is handled by your account administrator.');
+  const resetPassword = async (email: string) => {
+    await apiRequest('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
   };
 
   const updateName = async (name: string) => {
@@ -124,11 +132,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   };
 
-  const topUpWallet = async (amountPaise: number) => {
+  const topUpWallet = async (params: {
+    amountPaise: number;
+    orderId: string;
+    paymentId: string;
+    signature: string;
+  }) => {
     const res = await apiRequest<{ user: AppUser }>('/auth/wallet/topup', {
       method: 'POST',
       token,
-      body: JSON.stringify({ amountPaise }),
+      body: JSON.stringify(params),
     });
     setUser(res.user);
   };

@@ -10,7 +10,7 @@ import { openRazorpayCheckout } from '../../lib/razorpay';
 import type { EventItem } from '../../types/event';
 import { CreateEventModal } from '../admin/components/CreateEventModal';
 import { useAuth } from '../auth/AuthContext';
-import { bookEvent, fetchEvents } from './events.service';
+import { bookEvent, createBookingPaymentOrder, fetchEvents } from './events.service';
 
 const CATEGORIES = ['All', 'Concert', 'Conference', 'Workshop', 'Festival', 'Comedy', 'Sports', 'Education'] as const;
 const CITIES = ['All Cities', 'Pune', 'Bengaluru', 'Chennai', 'Mumbai'] as const;
@@ -114,8 +114,28 @@ export function HomePage() {
     }
 
     try {
+      const { order } = await createBookingPaymentOrder(
+        bookingEvent.id,
+        ticketCount,
+        token,
+        useWallet
+      );
+      if (!order) {
+        const res = await bookEvent(bookingEvent.id, ticketCount, token, true);
+        setBookingSuccess(
+          `Booking confirmed using Wallet! ID: ${res.booking.id} (${res.booking.quantity} ticket${
+            res.booking.quantity > 1 ? 's' : ''
+          } • ₹${(res.booking.totalPaise / 100).toFixed(2)})`
+        );
+        setBookingEvent(null);
+        await Promise.all([loadEvents(), refreshUser()]);
+        setIsBooking(false);
+        return;
+      }
+
       await openRazorpayCheckout({
-        amount: remainingPaise,
+        amount: order.amount,
+        order_id: order.id,
         name: 'EVENTRA',
         description: `${bookingEvent.title} (${ticketCount} ticket${ticketCount > 1 ? 's' : ''})`,
         prefill: {
@@ -124,7 +144,11 @@ export function HomePage() {
         },
         handler: async (paymentRes) => {
           try {
-            const res = await bookEvent(bookingEvent.id, ticketCount, token, useWallet);
+            const res = await bookEvent(bookingEvent.id, ticketCount, token, useWallet, {
+              razorpayOrderId: paymentRes.razorpay_order_id,
+              razorpayPaymentId: paymentRes.razorpay_payment_id,
+              razorpaySignature: paymentRes.razorpay_signature,
+            });
             setBookingSuccess(
               `Booking confirmed! ID: ${res.booking.id} • Payment: ${paymentRes.razorpay_payment_id} (${res.booking.quantity} ticket${
                 res.booking.quantity > 1 ? 's' : ''

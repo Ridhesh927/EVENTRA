@@ -75,7 +75,7 @@ Users My Booking:
 
 <img width="1366" height="574" alt="image" src="https://github.com/user-attachments/assets/a2a13830-a52b-4c79-b2f6-463959f2ed7d" />
 
-
+User Setting [ containing BASIC USER DATA/ WALLET REFILL /CHANGE PASSWORD
  
 # My AI Usage
 

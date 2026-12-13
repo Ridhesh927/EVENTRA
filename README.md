@@ -73,7 +73,7 @@ Manage a Edit:
 
 Users My Booking:
 
-<img width="1366" height="574" alt="image" src="https://github.com/user-attachments/assets/a2a13830-a52b-4c79-b2f6-463959f2ed7d" />
+<img width="1600" height="723" alt="image" src="https://github.com/user-attachments/assets/e31140ce-5b79-4e8b-ba13-ee2d0a5c00b8" />
 
 User Setting [ containing BASIC USER DATA/ WALLET REFILL /CHANGE PASSWORD
  

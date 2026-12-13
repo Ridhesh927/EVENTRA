@@ -15,6 +15,16 @@ import { bookEvent, createBookingPaymentOrder, fetchEvents } from './events.serv
 const CATEGORIES = ['All', 'Concert', 'Conference', 'Workshop', 'Festival', 'Comedy', 'Sports', 'Education'] as const;
 const CITIES = ['All Cities', 'Pune', 'Bengaluru', 'Chennai', 'Mumbai'] as const;
 
+const CATEGORY_IMAGES: Record<string, string> = {
+  concert: 'https://drive.google.com/thumbnail?id=1YbI9nDmQ_xNEaYPvrqFK2g1r4lgRvfX7&sz=w800',
+  conference: 'https://drive.google.com/thumbnail?id=17vq8MDLQf42AH3qOkJCUJJEwKyU8Bj1u&sz=w800',
+  education: 'https://drive.google.com/thumbnail?id=1H5RKbXkffmaCp-0K9tK7JIZZG0sRLYWy&sz=w800',
+  workshop: 'https://drive.google.com/thumbnail?id=1EJgrQDunkb3YUeeLabwanU8Mlpz6kqD4&sz=w800',
+  comedy: 'https://drive.google.com/thumbnail?id=1WpqMmxt9H8kkcyJ5cqOEwx7GdteuVrVF&sz=w800',
+  festival: 'https://drive.google.com/thumbnail?id=1yS6utCjGxnO-3iNuTVOjPYLWlChL-Xqs&sz=w800',
+  sports: 'https://drive.google.com/thumbnail?id=1o_zSPsvaKvlZGnuPokfttQm-h1sR3NQm&sz=w800',
+};
+
 export function HomePage() {
   const { user, token, refreshUser } = useAuth();
   const navigate = useNavigate();
@@ -306,9 +316,21 @@ export function HomePage() {
               const soldOut = event.availableSeats === 0;
               const isPast = new Date(event.eventDate) <= new Date();
               const disabled = soldOut || isPast;
+              const imageUrl = CATEGORY_IMAGES[event.category.toLowerCase()];
               return (
-                <Card key={event.id} className="flex flex-col justify-between gap-4">
-                  <div className="space-y-2">
+                <Card
+                  key={event.id}
+                  className="flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-1.5 hover:border-[var(--accent)]/60 hover:shadow-lg hover:shadow-[var(--accent)]/10"
+                >
+                  <div className="space-y-3">
+                    {imageUrl && (
+                      <img
+                        src={imageUrl}
+                        alt={event.title}
+                        className="aspect-video w-full rounded-lg object-cover"
+                        loading="lazy"
+                      />
+                    )}
                     <div className="flex items-center justify-between">
                       <Badge>{event.category}</Badge>
                       <Badge variant={disabled ? 'error' : 'success'}>

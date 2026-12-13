@@ -40,6 +40,18 @@ export function errorHandler(
     return;
   }
 
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: string }).code === 'P2003'
+  ) {
+    res.status(409).json({
+      error: { message: 'Cannot delete resource because it is referenced by existing records' },
+    });
+    return;
+  }
+
   res.status(500).json({
     error: { message: 'Internal server error' },
   });

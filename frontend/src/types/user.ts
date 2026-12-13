@@ -3,5 +3,6 @@ export interface AppUser {
   name: string;
   email: string;
   role: 'USER' | 'ADMIN';
+  walletBalancePaise?: number;
   hasPassword?: boolean;
 }

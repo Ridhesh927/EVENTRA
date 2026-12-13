@@ -5,8 +5,8 @@ export const bookingsService = {
     return bookingsRepository.findByUserId(userId);
   },
 
-  book(userId: string, eventId: string, quantity: number) {
-    return bookingsRepository.createBookingTransactional(userId, eventId, quantity);
+  book(userId: string, eventId: string, quantity: number, useWallet = false) {
+    return bookingsRepository.createBookingTransactional(userId, eventId, quantity, useWallet);
   },
 
   cancel(userId: string, bookingId: string) {

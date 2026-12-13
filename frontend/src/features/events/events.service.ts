@@ -9,11 +9,12 @@ export async function fetchEvents(): Promise<EventItem[]> {
 export async function bookEvent(
   eventId: string,
   quantity: number,
-  token: string
+  token: string,
+  useWallet = false
 ): Promise<{ booking: { id: string; quantity: number; totalPaise: number; status: string } }> {
   return apiRequest(`/events/${eventId}/book`, {
     method: 'POST',
     token,
-    body: JSON.stringify({ quantity }),
+    body: JSON.stringify({ quantity, useWallet }),
   });
 }

@@ -56,8 +56,22 @@ export const eventsRepository = {
     });
   },
 
-  delete(id: string) {
-    return prisma.event.delete({ where: { id } });
+  async deleteWithRefunds(id: string) {
+    return prisma.$transaction(async (tx) => {
+      const confirmedBookings = await tx.booking.findMany({
+        where: { eventId: id, status: 'CONFIRMED' },
+      });
+
+      for (const booking of confirmedBookings) {
+        await tx.user.update({
+          where: { id: booking.userId },
+          data: { walletBalancePaise: { increment: booking.totalPaise } },
+        });
+      }
+
+      await tx.booking.deleteMany({ where: { eventId: id } });
+      return tx.event.delete({ where: { id } });
+    });
   },
 
   addSeats(id: string, seats: number) {

@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 import { verifyFirebaseIdToken } from '../../config/firebase-admin.js';
+import { prisma } from '../../config/prisma.js';
 import { ApiError } from '../../utils/api-error.js';
 import { authRepository } from './auth.repository.js';
 import type { LoginInput, RegisterInput } from './auth.schema.js';
@@ -20,6 +21,7 @@ function toPublicUser(user: {
   email: string;
   passwordHash?: string | null;
   role: 'USER' | 'ADMIN';
+  walletBalancePaise: number;
   createdAt: Date;
 }) {
   return {
@@ -27,6 +29,7 @@ function toPublicUser(user: {
     name: user.name,
     email: user.email,
     role: user.role,
+    walletBalancePaise: user.walletBalancePaise,
     hasPassword: Boolean(user.passwordHash),
     createdAt: user.createdAt,
   };
@@ -99,6 +102,10 @@ export const authService = {
   },
 
   async updateName(userId: string, name: string) {
+    const existing = await authRepository.findById(userId);
+    if (!existing) {
+      throw new ApiError(401, 'User not found');
+    }
     const updated = await authRepository.updateName(userId, name);
     return { user: toPublicUser(updated) };
   },
@@ -109,5 +116,20 @@ export const authService = {
       throw new ApiError(401, 'User not found');
     }
     return { user: toPublicUser(user) };
+  },
+
+  async topUpWallet(userId: string, amountPaise: number) {
+    if (!Number.isInteger(amountPaise) || amountPaise < 100) {
+      throw new ApiError(400, 'Minimum wallet top-up is ₹1 (100 paise)');
+    }
+    const existing = await authRepository.findById(userId);
+    if (!existing) {
+      throw new ApiError(401, 'User not found');
+    }
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: { walletBalancePaise: { increment: amountPaise } },
+    });
+    return { user: toPublicUser(updated) };
   },
 };

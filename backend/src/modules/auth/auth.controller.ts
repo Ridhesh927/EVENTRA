@@ -66,6 +66,15 @@ export const authController = {
     }
   },
 
+  async topUpWallet(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await authService.topUpWallet(req.user!.id, Number(req.body?.amountPaise));
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async sendPhoneOtp(req: Request, res: Response): Promise<void> {
     const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
     if (!/^\+?\d{10,15}$/.test(phone)) {

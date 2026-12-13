@@ -10,14 +10,26 @@ export const bookingsRepository = {
     });
   },
 
-  async createBookingTransactional(userId: string, eventId: string, quantity: number) {
+  async createBookingTransactional(
+    userId: string,
+    eventId: string,
+    quantity: number,
+    useWallet = false
+  ) {
     return prisma.$transaction(async (tx) => {
       const event = await tx.event.findUnique({ where: { id: eventId } });
       if (!event) {
         throw new ApiError(404, 'Event not found');
       }
-      if (event.eventDate <= new Date()) {
+      const now = new Date();
+      const oneYearFromNow = new Date(now);
+      oneYearFromNow.setFullYear(oneYearFromNow.getFullYear() + 1);
+
+      if (event.eventDate <= now) {
         throw new ApiError(400, 'Cannot book tickets for a past or started event');
+      }
+      if (event.eventDate > oneYearFromNow) {
+        throw new ApiError(400, 'Cannot book tickets for an event more than 1 year in the future');
       }
 
       // Atomic conditional decrement prevents overselling under concurrency
@@ -37,6 +49,17 @@ export const bookingsRepository = {
 
       const priceAtBookingPaise = event.pricePaise;
       const totalPaise = priceAtBookingPaise * quantity;
+
+      if (useWallet && totalPaise > 0) {
+        const user = await tx.user.findUnique({ where: { id: userId } });
+        const deduct = Math.min(user?.walletBalancePaise ?? 0, totalPaise);
+        if (deduct > 0) {
+          await tx.user.update({
+            where: { id: userId },
+            data: { walletBalancePaise: { decrement: deduct } },
+          });
+        }
+      }
 
       return tx.booking.create({
         data: {
@@ -87,6 +110,11 @@ export const bookingsRepository = {
       await tx.event.update({
         where: { id: booking.eventId },
         data: { availableSeats: { increment: booking.quantity } },
+      });
+
+      await tx.user.update({
+        where: { id: userId },
+        data: { walletBalancePaise: { increment: booking.totalPaise } },
       });
 
       return tx.booking.findUnique({ where: { id: bookingId } });

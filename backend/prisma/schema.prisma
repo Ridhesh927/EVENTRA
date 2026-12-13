@@ -21,9 +21,10 @@ model User {
   id           String    @id @default(cuid())
   name         String
   email        String    @unique
-  passwordHash String?
-  role         Role      @default(USER)
-  createdAt    DateTime  @default(now())
+  passwordHash       String?
+  role               Role      @default(USER)
+  walletBalancePaise Int       @default(0)
+  createdAt          DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   bookings     Booking[]
 }

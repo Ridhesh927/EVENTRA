@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../../middleware/authenticate.js';
 import { requireAdmin } from '../../middleware/authorize.js';
+import { otpRateLimiter } from '../../middleware/rate-limit.js';
 import { validateBody } from '../../middleware/validate.js';
 import { authController } from './auth.controller.js';
 import { googleAuthSchema, loginSchema, registerSchema } from './auth.schema.js';
@@ -14,5 +15,6 @@ authRouter.get('/me', requireAuth, authController.me);
 authRouter.get('/admin-check', requireAuth, requireAdmin, authController.adminCheck);
 authRouter.post('/set-password', requireAuth, authController.setPassword);
 authRouter.put('/profile', requireAuth, authController.updateProfile);
-authRouter.post('/send-phone-otp', authController.sendPhoneOtp);
-authRouter.post('/verify-phone-otp', authController.verifyPhoneOtp);
+authRouter.post('/wallet/topup', requireAuth, authController.topUpWallet);
+authRouter.post('/send-phone-otp', otpRateLimiter, authController.sendPhoneOtp);
+authRouter.post('/verify-phone-otp', otpRateLimiter, authController.verifyPhoneOtp);

@@ -19,6 +19,8 @@ interface AuthContextValue {
   resetPassword: (email: string) => Promise<void>;
   updateName: (name: string) => Promise<void>;
   setPassword: (newPassword: string, currentPassword?: string) => Promise<void>;
+  refreshUser: () => Promise<void>;
+  topUpWallet: (amountPaise: number) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -116,6 +118,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   };
 
+  const refreshUser = async () => {
+    if (!token) return;
+    const res = await apiRequest<{ user: AppUser }>('/auth/me', { token });
+    setUser(res.user);
+  };
+
+  const topUpWallet = async (amountPaise: number) => {
+    const res = await apiRequest<{ user: AppUser }>('/auth/wallet/topup', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ amountPaise }),
+    });
+    setUser(res.user);
+  };
+
   const logout = async () => {
     window.localStorage.removeItem(TOKEN_KEY);
     setToken(null);
@@ -137,6 +154,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resetPassword,
         updateName,
         setPassword,
+        refreshUser,
+        topUpWallet,
         logout,
       }}
     >

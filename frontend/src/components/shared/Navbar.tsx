@@ -32,6 +32,9 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           )}
           {user ? (
             <div className="flex items-center gap-3">
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--status-success)]">
+                Wallet: ₹{((user.walletBalancePaise ?? 0) / 100).toFixed(2)}
+              </span>
               <Link
                 to="/settings"
                 aria-label="User settings"

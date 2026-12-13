@@ -16,7 +16,8 @@ export const bookingsController = {
       const booking = await bookingsService.book(
         req.user!.id,
         String(req.params.id),
-        req.body.quantity
+        req.body.quantity,
+        Boolean(req.body.useWallet)
       );
       res.status(201).json({ booking });
     } catch (err) {

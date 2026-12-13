@@ -4,6 +4,7 @@ import request from 'supertest';
 import { app } from '../../src/app.js';
 import { env } from '../../src/config/env.js';
 import { prisma } from '../../src/config/prisma.js';
+import { resetBookingRateLimiter } from '../../src/middleware/rate-limit.js';
 
 describe('Bookings API & Concurrency', () => {
   let user1Token: string;
@@ -165,5 +166,29 @@ describe('Bookings API & Concurrency', () => {
 
     const eventAfter = await prisma.event.findUnique({ where: { id: futureEventId } });
     expect(eventAfter?.availableSeats).toBe(1);
+  });
+
+  it('rate-limits repeated booking attempts for the same event with 429', async () => {
+    process.env.ENABLE_RATE_LIMIT_IN_TEST = 'true';
+    resetBookingRateLimiter();
+
+    try {
+      for (let i = 0; i < 3; i++) {
+        const res = await request(app)
+          .post(`/api/events/${futureEventId}/book`)
+          .set('Authorization', `Bearer ${user1Token}`)
+          .send({ quantity: 1 });
+        expect(res.status).toBe(201);
+      }
+
+      const blocked = await request(app)
+        .post(`/api/events/${futureEventId}/book`)
+        .set('Authorization', `Bearer ${user1Token}`)
+        .send({ quantity: 1 });
+      expect(blocked.status).toBe(429);
+    } finally {
+      delete process.env.ENABLE_RATE_LIMIT_IN_TEST;
+      resetBookingRateLimiter();
+    }
   });
 });

@@ -4,12 +4,13 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Loader } from '../../components/ui/Loader';
+import { downloadBookingReceipt } from '../../lib/receipt';
 import type { BookingItem } from '../../types/booking';
 import { useAuth } from '../auth/AuthContext';
 import { cancelBooking, fetchMyBookings } from './bookings.service';
 
 export function MyBookingsPage() {
-  const { token } = useAuth();
+  const { token, refreshUser } = useAuth();
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +40,7 @@ export function MyBookingsPage() {
     setCancellingId(bookingId);
     try {
       await cancelBooking(bookingId, token);
-      await loadBookings();
+      await Promise.all([loadBookings(), refreshUser()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to cancel booking.');
     } finally {
@@ -93,19 +94,30 @@ export function MyBookingsPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
                   <span className="text-base font-bold">
                     Total: ₹{(booking.totalPaise / 100).toFixed(2)}
                   </span>
-                  {canCancel && (
-                    <Button
-                      variant="danger"
-                      isLoading={cancellingId === booking.id}
-                      onClick={() => void handleCancel(booking.id)}
-                    >
-                      Cancel Booking
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {!isCancelled && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => downloadBookingReceipt(booking)}
+                      >
+                        Download Receipt (PDF)
+                      </Button>
+                    )}
+                    {canCancel && (
+                      <Button
+                        variant="danger"
+                        isLoading={cancellingId === booking.id}
+                        onClick={() => void handleCancel(booking.id)}
+                      >
+                        Cancel Booking
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </Card>
             );

@@ -6,14 +6,17 @@ import { Card } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Loader } from '../../components/ui/Loader';
 import { Modal } from '../../components/ui/Modal';
+import { openRazorpayCheckout } from '../../lib/razorpay';
 import type { EventItem } from '../../types/event';
+import { CreateEventModal } from '../admin/components/CreateEventModal';
 import { useAuth } from '../auth/AuthContext';
 import { bookEvent, fetchEvents } from './events.service';
 
-const CATEGORIES = ['All', 'Concert', 'Conference', 'Workshop', 'Festival', 'Comedy', 'Sports'] as const;
+const CATEGORIES = ['All', 'Concert', 'Conference', 'Workshop', 'Festival', 'Comedy', 'Sports', 'Education'] as const;
+const CITIES = ['All Cities', 'Pune', 'Bengaluru', 'Chennai', 'Mumbai'] as const;
 
 export function HomePage() {
-  const { user, token } = useAuth();
+  const { user, token, refreshUser } = useAuth();
   const navigate = useNavigate();
 
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -22,10 +25,13 @@ export function HomePage() {
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [selectedCity, setSelectedCity] = useState<string>('All Cities');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'full'>('all');
 
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [bookingEvent, setBookingEvent] = useState<EventItem | null>(null);
   const [ticketCount, setTicketCount] = useState(1);
+  const [useWallet, setUseWallet] = useState(false);
   const [isBooking, setIsBooking] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState<string | null>(null);
@@ -52,15 +58,21 @@ export function HomePage() {
       const matchesCategory =
         selectedCategory === 'All' ||
         event.category.toLowerCase() === selectedCategory.toLowerCase();
-      const matchesAvailability = !onlyAvailable || event.availableSeats > 0;
+      const matchesCity =
+        selectedCity === 'All Cities' ||
+        event.venue.toLowerCase().includes(selectedCity.toLowerCase());
+      const matchesAvailability =
+        availabilityFilter === 'all' ||
+        (availabilityFilter === 'available' && event.availableSeats > 0) ||
+        (availabilityFilter === 'full' && event.availableSeats === 0);
       const query = search.trim().toLowerCase();
       const matchesSearch =
         !query ||
         event.title.toLowerCase().includes(query) ||
         event.venue.toLowerCase().includes(query);
-      return matchesCategory && matchesAvailability && matchesSearch;
+      return matchesCategory && matchesCity && matchesAvailability && matchesSearch;
     });
-  }, [events, search, selectedCategory, onlyAvailable]);
+  }, [events, search, selectedCategory, selectedCity, availabilityFilter]);
 
   const handleOpenBooking = (event: EventItem) => {
     if (!user || !token) {
@@ -69,6 +81,7 @@ export function HomePage() {
     }
     setBookingEvent(event);
     setTicketCount(1);
+    setUseWallet((user.walletBalancePaise ?? 0) > 0);
     setBookingError(null);
     setBookingSuccess(null);
   };
@@ -77,24 +90,89 @@ export function HomePage() {
     if (!bookingEvent || !token || isBooking) return;
     setBookingError(null);
     setIsBooking(true);
+
+    const totalPaise = bookingEvent.pricePaise * ticketCount;
+    const walletPaise = useWallet ? Math.min(user?.walletBalancePaise ?? 0, totalPaise) : 0;
+    const remainingPaise = totalPaise - walletPaise;
+
+    if (remainingPaise <= 0) {
+      try {
+        const res = await bookEvent(bookingEvent.id, ticketCount, token, true);
+        setBookingSuccess(
+          `Booking confirmed using Wallet! ID: ${res.booking.id} (${res.booking.quantity} ticket${
+            res.booking.quantity > 1 ? 's' : ''
+          } • ₹${(res.booking.totalPaise / 100).toFixed(2)})`
+        );
+        setBookingEvent(null);
+        await Promise.all([loadEvents(), refreshUser()]);
+      } catch (err) {
+        setBookingError(err instanceof Error ? err.message : 'Failed to complete booking.');
+      } finally {
+        setIsBooking(false);
+      }
+      return;
+    }
+
     try {
-      const res = await bookEvent(bookingEvent.id, ticketCount, token);
-      setBookingSuccess(
-        `Booking confirmed! ID: ${res.booking.id} (${res.booking.quantity} ticket${
-          res.booking.quantity > 1 ? 's' : ''
-        } • ₹${(res.booking.totalPaise / 100).toFixed(2)})`
-      );
-      setBookingEvent(null);
-      await loadEvents();
+      await openRazorpayCheckout({
+        amount: remainingPaise,
+        name: 'EVENTRA',
+        description: `${bookingEvent.title} (${ticketCount} ticket${ticketCount > 1 ? 's' : ''})`,
+        prefill: {
+          name: user?.name ?? undefined,
+          email: user?.email ?? undefined,
+        },
+        handler: async (paymentRes) => {
+          try {
+            const res = await bookEvent(bookingEvent.id, ticketCount, token, useWallet);
+            setBookingSuccess(
+              `Booking confirmed! ID: ${res.booking.id} • Payment: ${paymentRes.razorpay_payment_id} (${res.booking.quantity} ticket${
+                res.booking.quantity > 1 ? 's' : ''
+              } • ₹${(res.booking.totalPaise / 100).toFixed(2)})`
+            );
+            setBookingEvent(null);
+            await Promise.all([loadEvents(), refreshUser()]);
+          } catch (err) {
+            setBookingError(
+              err instanceof Error ? err.message : 'Payment succeeded but booking failed.'
+            );
+          } finally {
+            setIsBooking(false);
+          }
+        },
+      });
     } catch (err) {
-      setBookingError(err instanceof Error ? err.message : 'Failed to complete booking.');
-    } finally {
+      setBookingError(err instanceof Error ? err.message : 'Unable to start Razorpay checkout.');
       setIsBooking(false);
     }
   };
 
   return (
     <div className="space-y-10">
+      {user?.role === 'ADMIN' && (
+        <section className="rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg-surface)]/90 p-6 backdrop-blur-md sm:p-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <Badge variant="accent">Admin Controls</Badge>
+              <h2 className="text-2xl font-bold tracking-tight">Create &amp; Manage Events</h2>
+              <p className="text-sm text-[var(--text-secondary)]">
+                Publish new events, set ticket pricing, and manage seat inventory.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={() => setIsCreateOpen(true)} className="px-5 py-2.5 text-sm">
+                + Create Event
+              </Button>
+              <Link to="/admin/events">
+                <Button variant="secondary" className="px-5 py-2.5 text-sm">
+                  Manage Events
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
       {!user && (
         <section className="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 p-8 backdrop-blur-md sm:p-12">
           <div className="max-w-2xl space-y-5">
@@ -141,15 +219,31 @@ export function HomePage() {
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:border-[var(--accent)] focus:outline-none sm:max-w-md"
           />
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-            <input
-              type="checkbox"
-              checked={onlyAvailable}
-              onChange={(e) => setOnlyAvailable(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
-            Available only
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Filter by city"
+              value={selectedCity}
+              onChange={(e) => setSelectedCity(e.target.value)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            >
+              {CITIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by availability"
+              value={availabilityFilter}
+              onChange={(e) => setAvailabilityFilter(e.target.value as 'all' | 'available' | 'full')}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            >
+              <option value="all">All Events</option>
+              <option value="available">Available</option>
+              <option value="full">Fully Booked</option>
+            </select>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -226,6 +320,12 @@ export function HomePage() {
         )}
       </section>
 
+      <CreateEventModal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        onCreated={loadEvents}
+      />
+
       <Modal
         isOpen={Boolean(bookingEvent)}
         onClose={() => setBookingEvent(null)}
@@ -251,6 +351,17 @@ export function HomePage() {
                 className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm"
               />
             </div>
+            {(user?.walletBalancePaise ?? 0) > 0 && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={useWallet}
+                  onChange={(e) => setUseWallet(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                Use Wallet Balance (₹{((user?.walletBalancePaise ?? 0) / 100).toFixed(2)})
+              </label>
+            )}
             <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-base font-bold">
               <span>Total</span>
               <span>₹{((bookingEvent.pricePaise * ticketCount) / 100).toFixed(2)}</span>
@@ -261,7 +372,7 @@ export function HomePage() {
               onClick={handleConfirmBooking}
               className="w-full"
             >
-              Confirm Booking
+              Pay with Razorpay &amp; Book
             </Button>
           </div>
         )}

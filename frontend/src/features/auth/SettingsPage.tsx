@@ -5,11 +5,12 @@ import { Card } from '../../components/ui/Card';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { apiRequest } from '../../lib/api-client';
+import { openRazorpayCheckout } from '../../lib/razorpay';
 import { isValidOtp, isValidPhone, validatePasswordStrength } from '../../lib/validation';
 import { useAuth } from './AuthContext';
 
 export function SettingsPage() {
-  const { user, updateName, setPassword, logout } = useAuth();
+  const { user, updateName, setPassword, topUpWallet, logout } = useAuth();
   const [displayName, setDisplayName] = useState(user?.name ?? '');
   const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('');
@@ -25,6 +26,8 @@ export function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [refillAmount, setRefillAmount] = useState('500');
+  const [isRefilling, setIsRefilling] = useState(false);
 
   const hasPassword = Boolean(user?.hasPassword);
 
@@ -91,6 +94,38 @@ export function SettingsPage() {
       setStatus('Phone number verified.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid or expired OTP.');
+    }
+  };
+
+  const handleRefillWallet = async (amountInr: number) => {
+    setError(null);
+    setStatus(null);
+    const amountPaise = Math.round(amountInr * 100);
+    if (amountPaise < 100) {
+      setError('Minimum refill amount is ₹1.');
+      return;
+    }
+    setIsRefilling(true);
+    try {
+      await openRazorpayCheckout({
+        amount: amountPaise,
+        name: 'EVENTRA Wallet',
+        description: `Add ₹${amountInr} to EVENTRA Wallet`,
+        prefill: { name: user?.name ?? undefined, email: user?.email ?? undefined },
+        handler: async () => {
+          try {
+            await topUpWallet(amountPaise);
+            setStatus(`Added ₹${amountInr} to your wallet.`);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to credit wallet.');
+          } finally {
+            setIsRefilling(false);
+          }
+        },
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start Razorpay checkout.');
+      setIsRefilling(false);
     }
   };
 
@@ -234,6 +269,53 @@ export function SettingsPage() {
             </div>
           )}
         </form>
+      </Card>
+
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">Wallet &amp; Refill</h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Use your wallet balance for instant ticket bookings.
+            </p>
+          </div>
+          <span className="text-lg font-bold text-[var(--status-success)]">
+            ₹{((user?.walletBalancePaise ?? 0) / 100).toFixed(2)}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {[500, 1000, 2000].map((amt) => (
+            <Button
+              key={amt}
+              type="button"
+              variant="secondary"
+              disabled={isRefilling}
+              onClick={() => void handleRefillWallet(amt)}
+            >
+              + ₹{amt}
+            </Button>
+          ))}
+        </div>
+
+        <div className="flex items-end gap-3">
+          <div className="flex-1">
+            <Input
+              label="Custom Amount (INR)"
+              type="number"
+              min={1}
+              value={refillAmount}
+              onChange={(e) => setRefillAmount(e.target.value)}
+            />
+          </div>
+          <Button
+            type="button"
+            isLoading={isRefilling}
+            onClick={() => void handleRefillWallet(Number(refillAmount))}
+          >
+            Refill with Razorpay
+          </Button>
+        </div>
       </Card>
 
       <Card className="space-y-4">

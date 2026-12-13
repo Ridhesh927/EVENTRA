@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { authService } from './auth.service.js';
 
-const phoneOtpStore = new Map<string, { otp: string; expiresAt: number }>();
+const phoneOtpStore = new Map<string, { otp: string; expiresAt: number; attempts: number }>();
 
 export const authController = {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -22,12 +22,48 @@ export const authController = {
     }
   },
 
-  me(req: Request, res: Response): void {
-    res.status(200).json({ user: req.user });
+  async google(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await authService.loginWithGoogle(req.body.idToken);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async me(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await authService.getMe(req.user!.id);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
   },
 
   adminCheck(req: Request, res: Response): void {
     res.status(200).json({ ok: true, user: req.user });
+  },
+
+  async setPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await authService.setPassword(
+        req.user!.id,
+        req.body.newPassword,
+        req.body.currentPassword
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async updateProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await authService.updateName(req.user!.id, req.body.name);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
   },
 
   async sendPhoneOtp(req: Request, res: Response): Promise<void> {
@@ -38,10 +74,11 @@ export const authController = {
     }
 
     const otp = String(Math.floor(100000 + Math.random() * 900000));
-    phoneOtpStore.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
+    phoneOtpStore.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000, attempts: 0 });
 
-    // Always log OTP in backend terminal for local/dev verification
-    console.log(`\n[EVENTRA PHONE OTP] Phone: ${phone} | OTP: ${otp}\n`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`\n[EVENTRA PHONE OTP] Phone: ${phone} | OTP: ${otp}\n`);
+    }
 
     const apiKey = process.env.FAST2SMS_API_KEY;
     if (apiKey && apiKey !== 'your_fast2sms_api_key') {
@@ -71,7 +108,20 @@ export const authController = {
     const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
     const record = phoneOtpStore.get(phone);
 
-    if (!record || record.expiresAt < Date.now() || record.otp !== otp) {
+    if (!record || record.expiresAt < Date.now()) {
+      phoneOtpStore.delete(phone);
+      res.status(400).json({ error: { message: 'Invalid or expired OTP' } });
+      return;
+    }
+
+    if (record.attempts >= 5) {
+      phoneOtpStore.delete(phone);
+      res.status(429).json({ error: { message: 'Too many OTP attempts. Request a new OTP.' } });
+      return;
+    }
+
+    if (record.otp !== otp) {
+      record.attempts += 1;
       res.status(400).json({ error: { message: 'Invalid or expired OTP' } });
       return;
     }

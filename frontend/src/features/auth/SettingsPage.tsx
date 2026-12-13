@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { updateProfile } from 'firebase/auth';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -10,9 +9,8 @@ import { isValidOtp, isValidPhone, validatePasswordStrength } from '../../lib/va
 import { useAuth } from './AuthContext';
 
 export function SettingsPage() {
-  const { user, hasPasswordProvider, sendVerificationEmail, addPassword, changePassword, logout } =
-    useAuth();
-  const [displayName, setDisplayName] = useState(user?.displayName ?? '');
+  const { user, updateName, setPassword, logout } = useAuth();
+  const [displayName, setDisplayName] = useState(user?.name ?? '');
   const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('');
   const [otpInput, setOtpInput] = useState('');
@@ -26,22 +24,21 @@ export function SettingsPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+
+  const hasPassword = Boolean(user?.hasPassword);
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) return;
     setError(null);
     setStatus(null);
-
     if (displayName.trim().length < 2) {
       setError('Display name must be at least 2 characters.');
       return;
     }
-
     setIsSaving(true);
     try {
-      await updateProfile(user, { displayName: displayName.trim() });
+      await updateName(displayName.trim());
       setStatus('Profile updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update profile.');
@@ -50,18 +47,8 @@ export function SettingsPage() {
     }
   };
 
-  const handleSendEmailVerification = async () => {
-    setError(null);
-    setStatus(null);
-    try {
-      await sendVerificationEmail();
-      setStatus('Verification email sent. Check your inbox.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send verification email.');
-    }
-  };
-
-  const handleSendPhoneOtp = async () => {
+  const handleSendPhoneOtp = async (e: FormEvent) => {
+    e.preventDefault();
     setError(null);
     setStatus(null);
     if (!isValidPhone(countryCode, phone)) {
@@ -107,12 +94,12 @@ export function SettingsPage() {
     }
   };
 
-  const handleChangePassword = async (e: FormEvent) => {
+  const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setStatus(null);
 
-    if (hasPasswordProvider && !currentPassword) {
+    if (hasPassword && !currentPassword) {
       setError('Please enter your current password.');
       return;
     }
@@ -121,7 +108,7 @@ export function SettingsPage() {
       setError(strengthError);
       return;
     }
-    if (hasPasswordProvider && newPassword === currentPassword) {
+    if (hasPassword && newPassword === currentPassword) {
       setError('New password must be different from your current password.');
       return;
     }
@@ -130,21 +117,17 @@ export function SettingsPage() {
       return;
     }
 
-    setIsChangingPassword(true);
+    setIsUpdatingPassword(true);
     try {
-      if (hasPasswordProvider) {
-        await changePassword(currentPassword, newPassword);
-      } else {
-        await addPassword(newPassword);
-      }
+      await setPassword(newPassword, hasPassword ? currentPassword : undefined);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
-      setStatus(hasPasswordProvider ? 'Password changed successfully.' : 'Password added successfully.');
+      setStatus(hasPassword ? 'Password changed successfully.' : 'Password added successfully.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update password.');
     } finally {
-      setIsChangingPassword(false);
+      setIsUpdatingPassword(false);
     }
   };
 
@@ -153,7 +136,7 @@ export function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Account Settings</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Manage your profile, verification status, and password.
+          Manage your profile, phone verification, and password.
         </p>
       </div>
 
@@ -167,21 +150,17 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* Basic Info & Verification */}
       <Card className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
           <div>
-            <h2 className="text-lg font-semibold">Basic Information</h2>
-            <p className="text-xs text-[var(--text-secondary)]">{user?.email}</p>
+            <h2 className="text-lg font-semibold">{user?.name}</h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {user?.email} • Role: {user?.role}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant={user?.emailVerified ? 'success' : 'error'}>
-              {user?.emailVerified ? 'Email Verified' : 'Email Unverified'}
-            </Badge>
-            <Badge variant={phoneVerified ? 'success' : 'default'}>
-              {phoneVerified ? 'Phone Verified' : 'Phone Unverified'}
-            </Badge>
-          </div>
+          <Badge variant={phoneVerified ? 'success' : 'default'}>
+            {phoneVerified ? 'Phone Verified' : 'Phone Unverified'}
+          </Badge>
         </div>
 
         <form onSubmit={handleSaveProfile} className="space-y-4">
@@ -192,19 +171,12 @@ export function SettingsPage() {
             onChange={(e) => setDisplayName(e.target.value)}
             required
           />
-          <div className="flex flex-wrap gap-3">
-            <Button type="submit" isLoading={isSaving}>
-              Save Profile
-            </Button>
-            {!user?.emailVerified && (
-              <Button type="button" variant="secondary" onClick={handleSendEmailVerification}>
-                Resend Verification Email
-              </Button>
-            )}
-          </div>
+          <Button type="submit" isLoading={isSaving}>
+            Save Profile
+          </Button>
         </form>
 
-        <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+        <form onSubmit={handleSendPhoneOtp} className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex flex-col gap-1.5">
               <label
@@ -239,7 +211,7 @@ export function SettingsPage() {
               />
             </div>
             {!phoneVerified && (
-              <Button type="button" variant="secondary" onClick={handleSendPhoneOtp}>
+              <Button type="submit" variant="secondary">
                 Send OTP
               </Button>
             )}
@@ -261,16 +233,15 @@ export function SettingsPage() {
               </Button>
             </div>
           )}
-        </div>
+        </form>
       </Card>
 
-      {/* Add / Change Password */}
       <Card className="space-y-4">
         <h2 className="text-lg font-semibold">
-          {hasPasswordProvider ? 'Change Password' : 'Add Password'}
+          {hasPassword ? 'Change Password' : 'Add Password'}
         </h2>
-        <form onSubmit={handleChangePassword} className="space-y-4">
-          {hasPasswordProvider && (
+        <form onSubmit={handlePasswordSubmit} className="space-y-4">
+          {hasPassword && (
             <Input
               label="Current Password"
               type="password"
@@ -294,8 +265,8 @@ export function SettingsPage() {
             required
           />
           <div className="flex items-center justify-between pt-2">
-            <Button type="submit" isLoading={isChangingPassword}>
-              {hasPasswordProvider ? 'Update Password' : 'Add Password'}
+            <Button type="submit" isLoading={isUpdatingPassword}>
+              {hasPassword ? 'Update Password' : 'Add Password'}
             </Button>
             <Button type="button" variant="danger" onClick={() => void logout()}>
               Sign out

@@ -3,6 +3,7 @@ import { ManageEventsPage } from '../features/admin/ManageEventsPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { SettingsPage } from '../features/auth/SettingsPage';
+import { MyBookingsPage } from '../features/bookings/MyBookingsPage';
 import { HomePage } from '../features/events/HomePage';
 import { MainLayout } from '../layouts/MainLayout';
 import { AdminRoute } from './AdminRoute';
@@ -37,10 +38,7 @@ export function AppRoutes() {
           path="/bookings"
           element={
             <ProtectedRoute>
-              <PlaceholderPage
-                title="My Bookings"
-                description="View and manage your ticket bookings."
-              />
+              <MyBookingsPage />
             </ProtectedRoute>
           }
         />

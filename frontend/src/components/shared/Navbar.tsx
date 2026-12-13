@@ -25,12 +25,17 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           <Link to="/bookings" className="text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
             My Bookings
           </Link>
+          {user?.role === 'ADMIN' && (
+            <Link to="/admin/events" className="text-sm font-medium text-[var(--accent)] hover:underline">
+              Manage Events
+            </Link>
+          )}
           {user ? (
             <div className="flex items-center gap-3">
               <Link
                 to="/settings"
                 aria-label="User settings"
-                title={user.displayName ?? user.email ?? 'User settings'}
+                title={user.name ?? user.email ?? 'User settings'}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
                 <svg
@@ -97,6 +102,11 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           <Link to="/bookings" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[var(--text-secondary)]">
             My Bookings
           </Link>
+          {user?.role === 'ADMIN' && (
+            <Link to="/admin/events" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[var(--accent)]">
+              Manage Events
+            </Link>
+          )}
           {user ? (
             <>
               <Link to="/settings" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[var(--text-secondary)]">

@@ -1,9 +1,18 @@
-import { afterAll, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { app } from '../../src/app.js';
-import { env } from '../../src/config/env.js';
-import { prisma } from '../../src/config/prisma.js';
+
+const mockVerifyFirebaseIdToken = jest.fn<
+  (idToken: string) => Promise<{ email: string; name: string }>
+>();
+
+jest.unstable_mockModule('../../src/config/firebase-admin.js', () => ({
+  verifyFirebaseIdToken: mockVerifyFirebaseIdToken,
+}));
+
+const { app } = await import('../../src/app.js');
+const { env } = await import('../../src/config/env.js');
+const { prisma } = await import('../../src/config/prisma.js');
 
 describe('Auth & Authorization', () => {
   beforeEach(async () => {
@@ -167,6 +176,60 @@ describe('Auth & Authorization', () => {
         .get('/api/auth/admin-check')
         .set('Authorization', `Bearer ${adminToken}`);
       expect(allowed.status).toBe(200);
+    });
+  });
+
+  describe('POST /api/auth/google', () => {
+    it('creates a new USER for valid Google ID token and returns application JWT', async () => {
+      mockVerifyFirebaseIdToken.mockResolvedValueOnce({
+        email: 'googleuser@example.com',
+        name: 'Google User',
+      });
+
+      const res = await request(app)
+        .post('/api/auth/google')
+        .send({ idToken: 'valid-firebase-id-token' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.token).toEqual(expect.any(String));
+      expect(res.body.user).toMatchObject({
+        email: 'googleuser@example.com',
+        name: 'Google User',
+        role: 'USER',
+      });
+    });
+
+    it('links existing account and preserves its role', async () => {
+      await prisma.user.create({
+        data: {
+          name: 'Existing Admin',
+          email: 'existing@example.com',
+          passwordHash: null,
+          role: 'ADMIN',
+        },
+      });
+
+      mockVerifyFirebaseIdToken.mockResolvedValueOnce({
+        email: 'existing@example.com',
+        name: 'Existing Admin',
+      });
+
+      const res = await request(app)
+        .post('/api/auth/google')
+        .send({ idToken: 'valid-firebase-id-token' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.user.role).toBe('ADMIN');
+    });
+
+    it('rejects invalid Firebase ID token with 401', async () => {
+      mockVerifyFirebaseIdToken.mockRejectedValueOnce(new Error('Invalid token'));
+
+      const res = await request(app)
+        .post('/api/auth/google')
+        .send({ idToken: 'bad-token' });
+
+      expect(res.status).toBe(401);
     });
   });
 });

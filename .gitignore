@@ -6,6 +6,9 @@ node_modules/
 .env.local
 .env.*.local
 
+# Secrets
+backend/secrets/
+
 # Build outputs
 dist/
 build/
@@ -24,3 +27,5 @@ Thumbs.db
 coverage/
 playwright-report/
 test-results/
+
+backend/secrets/

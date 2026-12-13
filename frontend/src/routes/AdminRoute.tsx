@@ -19,5 +19,9 @@ export function AdminRoute({ children }: { children: ReactNode }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  if (user.role !== 'ADMIN') {
+    return <Navigate to="/" replace />;
+  }
+
   return <>{children}</>;
 }

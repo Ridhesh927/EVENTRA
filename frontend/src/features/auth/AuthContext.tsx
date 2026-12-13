@@ -1,132 +1,142 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import {
-  createUserWithEmailAndPassword,
-  EmailAuthProvider,
-  onAuthStateChanged,
-  reauthenticateWithCredential,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updatePassword,
-  updateProfile,
-  type User,
-} from 'firebase/auth';
+import { signInWithPopup, signOut } from 'firebase/auth';
+import { apiRequest } from '../../lib/api-client';
 import { auth, googleProvider } from '../../lib/firebase';
+import type { AppUser } from '../../types/user';
+
+interface AuthResponse {
+  user: AppUser;
+  token: string;
+}
 
 interface AuthContextValue {
-  user: User | null;
+  user: AppUser | null;
+  token: string | null;
   loading: boolean;
-  hasPasswordProvider: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  sendVerificationEmail: () => Promise<void>;
-  addPassword: (newPassword: string) => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  updateName: (name: string) => Promise<void>;
+  setPassword: (newPassword: string, currentPassword?: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-function requireAuth() {
-  if (!auth) {
-    throw new Error('Firebase Authentication is not configured. Add VITE_FIREBASE_* env vars.');
-  }
-  return auth;
-}
+const TOKEN_KEY = 'app_jwt';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState<boolean>(Boolean(auth));
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [token, setToken] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? window.localStorage.getItem(TOKEN_KEY) : null
+  );
+  const [loading, setLoading] = useState<boolean>(Boolean(token));
 
   useEffect(() => {
-    if (!auth) {
+    if (!token) {
       setLoading(false);
       return;
     }
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setLoading(false);
-    });
-    return unsubscribe;
-  }, []);
+
+    let cancelled = false;
+    apiRequest<{ user: AppUser }>('/auth/me', { token })
+      .then((res) => {
+        if (!cancelled) setUser(res.user);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          window.localStorage.removeItem(TOKEN_KEY);
+          setToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const persistSession = (res: AuthResponse) => {
+    window.localStorage.setItem(TOKEN_KEY, res.token);
+    setToken(res.token);
+    setUser(res.user);
+  };
 
   const login = async (email: string, password: string) => {
-    const firebaseAuth = requireAuth();
-    await signInWithEmailAndPassword(firebaseAuth, email, password);
+    const res = await apiRequest<AuthResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    persistSession(res);
   };
 
   const register = async (fullName: string, email: string, password: string) => {
-    const firebaseAuth = requireAuth();
-    const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password);
-    await updateProfile(credential.user, { displayName: fullName });
-    await sendEmailVerification(credential.user);
-    setUser({ ...credential.user, displayName: fullName });
+    const res = await apiRequest<AuthResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: fullName, email, password }),
+    });
+    persistSession(res);
   };
 
   const loginWithGoogle = async () => {
-    const firebaseAuth = requireAuth();
-    await signInWithPopup(firebaseAuth, googleProvider);
-  };
-
-  const resetPassword = async (email: string) => {
-    const firebaseAuth = requireAuth();
-    await sendPasswordResetEmail(firebaseAuth, email);
-  };
-
-  const sendVerificationEmail = async () => {
-    const firebaseAuth = requireAuth();
-    if (!firebaseAuth.currentUser) {
-      throw new Error('No authenticated user.');
+    if (!auth) {
+      throw new Error('Firebase Google Sign-In is not configured.');
     }
-    await sendEmailVerification(firebaseAuth.currentUser);
+    const credential = await signInWithPopup(auth, googleProvider);
+    const idToken = await credential.user.getIdToken();
+    const res = await apiRequest<AuthResponse>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+    persistSession(res);
   };
 
-  const addPassword = async (newPassword: string) => {
-    const firebaseAuth = requireAuth();
-    const currentUser = firebaseAuth.currentUser;
-    if (!currentUser) {
-      throw new Error('No authenticated user.');
-    }
-    await updatePassword(currentUser, newPassword);
+  const resetPassword = async (_email: string) => {
+    throw new Error('Password reset is handled by your account administrator.');
   };
 
-  const changePassword = async (currentPassword: string, newPassword: string) => {
-    const firebaseAuth = requireAuth();
-    const currentUser = firebaseAuth.currentUser;
-    if (!currentUser || !currentUser.email) {
-      throw new Error('No authenticated user with email.');
-    }
-    const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
-    await reauthenticateWithCredential(currentUser, credential);
-    await updatePassword(currentUser, newPassword);
+  const updateName = async (name: string) => {
+    const res = await apiRequest<{ user: AppUser }>('/auth/profile', {
+      method: 'PUT',
+      token,
+      body: JSON.stringify({ name }),
+    });
+    setUser(res.user);
+  };
+
+  const setPassword = async (newPassword: string, currentPassword?: string) => {
+    const res = await apiRequest<{ user: AppUser }>('/auth/set-password', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ newPassword, currentPassword }),
+    });
+    setUser(res.user);
   };
 
   const logout = async () => {
-    const firebaseAuth = requireAuth();
-    await signOut(firebaseAuth);
+    window.localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+    if (auth) {
+      await signOut(auth).catch(() => undefined);
+    }
   };
-
-  const hasPasswordProvider = Boolean(
-    user?.providerData?.some((p) => p.providerId === 'password')
-  );
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        token,
         loading,
-        hasPasswordProvider,
         login,
         register,
         loginWithGoogle,
         resetPassword,
-        sendVerificationEmail,
-        addPassword,
-        changePassword,
+        updateName,
+        setPassword,
         logout,
       }}
     >

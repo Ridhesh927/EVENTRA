@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
+import { verifyFirebaseIdToken } from '../../config/firebase-admin.js';
 import { ApiError } from '../../utils/api-error.js';
 import { authRepository } from './auth.repository.js';
 import type { LoginInput, RegisterInput } from './auth.schema.js';
@@ -17,6 +18,7 @@ function toPublicUser(user: {
   id: string;
   name: string;
   email: string;
+  passwordHash?: string | null;
   role: 'USER' | 'ADMIN';
   createdAt: Date;
 }) {
@@ -25,6 +27,7 @@ function toPublicUser(user: {
     name: user.name,
     email: user.email,
     role: user.role,
+    hasPassword: Boolean(user.passwordHash),
     createdAt: user.createdAt,
   };
 }
@@ -60,5 +63,51 @@ export const authService = {
 
     const token = signToken(user);
     return { user: toPublicUser(user), token };
+  },
+
+  async loginWithGoogle(idToken: string) {
+    let identity: { email: string; name: string };
+    try {
+      identity = await verifyFirebaseIdToken(idToken);
+    } catch (err) {
+      console.error('[Firebase Admin verifyIdToken error]:', err);
+      throw new ApiError(401, 'Invalid Firebase ID token');
+    }
+
+    const user = await authRepository.findOrCreateGoogleUser(identity);
+    const token = signToken(user);
+    return { user: toPublicUser(user), token };
+  },
+
+  async setPassword(userId: string, newPassword: string, currentPassword?: string) {
+    const user = await authRepository.findById(userId);
+    if (!user) {
+      throw new ApiError(404, 'User not found');
+    }
+    if (user.passwordHash) {
+      if (!currentPassword) {
+        throw new ApiError(400, 'Current password is required');
+      }
+      const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+      if (!valid) {
+        throw new ApiError(401, 'Current password is incorrect');
+      }
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const updated = await authRepository.updatePassword(userId, passwordHash);
+    return { user: toPublicUser(updated) };
+  },
+
+  async updateName(userId: string, name: string) {
+    const updated = await authRepository.updateName(userId, name);
+    return { user: toPublicUser(updated) };
+  },
+
+  async getMe(userId: string) {
+    const user = await authRepository.findById(userId);
+    if (!user) {
+      throw new ApiError(401, 'User not found');
+    }
+    return { user: toPublicUser(user) };
   },
 };
